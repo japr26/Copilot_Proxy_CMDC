@@ -72,6 +72,7 @@ Notas de configuración:
 
 - **Límites de tokens:** el catálogo de Command Code publica `context_length: 1000000` para `deepseek/deepseek-v4.1-flash`. La suma `616000 + 384000 = 1.000.000` evita configurar un prompt de 750.000 con 384.000 de salida (1.134.000 > contexto real). Verifica el límite de salida real del modelo antes de asumir 384.000: `GET /provider/v1/models` no lo expone.
 - **Wire API:** `Chat Completions` es la ruta con la derivación más predecible. `/responses` también está soportado si el historial llega en `input`; si Copilot usa `previous_response_id` y `input` solo trae el último turno, la derivación podría cambiar entre turnos: en ese caso usa Chat Completions o aprovecha `prompt_cache_key` (ver más abajo).
+- **MCP en VS Code:** si vas a usar servidores MCP desde VS Code, configura `"apiType": "completions"` (Chat Completions). En una prueba con Command Code, las herramientas MCP solo funcionaron con `completions`; con `responses`, VS Code usa su `tool_search` nativo y esas herramientas no llegan al modelo a través de Command Code. El filtro de v2.0.1 evita el `400`, pero no transporta las herramientas descubiertas por `tool_search`.
 - **Custom headers:** no escribas `{"CommandCode-Session-Id": "${sessionId}"}`. No hay interpolación de variables en `headers`; el texto literal es ASCII válido para la API y el proxy lo respetaría, dejando todas las conversaciones con el mismo ID. Deja `{}`.
 - **CLI / VS Code / otros clientes:** usa el mismo `Base URL` en cualquier cliente que permita un endpoint compatible con OpenAI. Para modelos Claude (que Command Code solo sirve en `/messages`), configura un proveedor tipo Anthropic apuntando a `http://127.0.0.1:8787/v1`.
 - La API key nunca se registra en los logs del proxy; viaja en `Authorization` tal cual la envía el cliente.
@@ -145,7 +146,7 @@ Ejemplo: `PROXY_PORT=9000 PROXY_LOG_LEVEL=debug node commandcode-session-proxy.m
 - **Streaming:** el pipe se hace chunk a chunk; no se almacena la respuesta en búfer.
 - **Compresión:** las respuestas `gzip` del upstream se reenvían byte a byte con sus cabeceras originales.
 - **Conexiones:** agente HTTP con `keepAlive`; errores de conexión → `502 proxy_upstream_error`; timeout de cabeceras → `504 upstream_timeout`.
-- **Compatibilidad `/responses` con VS Code:** cuando VS Code usa BYOK con `"apiType": "responses"` (por ejemplo el agente de Copilot en VS Code), a partir del segundo turno incluye en `input` ítems nativos `tool_search_call` y `tool_search_output`. Command Code los rechaza con `400 invalid_request_error` (`param: input`). El proxy los elimina solo en esas dos variantes, conserva el resto de ítems y propiedades intactos, reserializa el JSON y recalcula `Content-Length`. Si no hay nada que filtrar, el cuerpo se reenvía byte a byte. Se registra `sanitized=tool_search_call+tool_search_output` en el log. El filtro no altera `/chat/completions` ni `/messages` y se puede desactivar con `PROXY_RESPONSES_COMPAT=0`. Nota: esas búsquedas nativas de herramientas no llegan al modelo; si necesitas que el modelo vea las herramientas descubiertas por `tool_search`, usa temporalmente Chat Completions o espera a que Command Code soporte esos ítems.
+- **Compatibilidad `/responses` con VS Code:** cuando VS Code usa BYOK con `"apiType": "responses"` (por ejemplo el agente de Copilot en VS Code), a partir del segundo turno incluye en `input` ítems nativos `tool_search_call` y `tool_search_output`. Command Code los rechaza con `400 invalid_request_error` (`param: input`). El proxy los elimina solo en esas dos variantes, conserva el resto de ítems y propiedades intactos, reserializa el JSON y recalcula `Content-Length`. Si no hay nada que filtrar, el cuerpo se reenvía byte a byte. Se registra `sanitized=tool_search_call+tool_search_output` en el log. El filtro no altera `/chat/completions` ni `/messages` y se puede desactivar con `PROXY_RESPONSES_COMPAT=0`. Nota: esas búsquedas nativas de herramientas no llegan al modelo; si necesitas que el modelo vea las herramientas descubiertas por `tool_search` o tus herramientas MCP en VS Code, usa `"apiType": "completions"` o espera a que Command Code soporte esos ítems.
 
 ## Arranque y detención
 
@@ -213,6 +214,7 @@ Usa el runner nativo `node --test` (Node 18+), sin frameworks. Cubre:
 | --- | --- | --- |
 | `400 session_id_required` | La petición no pasa por el proxy, o el cliente envía un `CommandCode-Session-Id` literal como `${sessionId}` | Revisa que la Base URL sea `http://127.0.0.1:8787/v1`; deja Custom headers vacío; mira la línea de log `session=...` del proxy. |
 | `400 invalid_request_error` con `param: input` en `/responses` desde VS Code | VS Code reenvía ítems nativos `tool_search_call` / `tool_search_output` que Command Code no acepta; normalmente ocurre tras la primera ronda de herramientas | Actualiza a v2.0.1+ (filtro `PROXY_RESPONSES_COMPAT=1` activo por defecto) y confirma en el log `sanitized=tool_search_call+tool_search_output`. Como alternativa, usa `"apiType": "completions"` en VS Code. |
+| Las herramientas MCP no se ejecutan o no aparecen desde VS Code | VS Code está usando `"apiType": "responses"`: su `tool_search` nativo no se transporta por Command Code y el filtro deja el modelo sin esas herramientas | Cambia el modelo/proveedor en VS Code a `"apiType": "completions"`. En la prueba realizada, MCP solo funcionó con `completions`. |
 | `401 Unauthorized` | API key incorrecta o ausente | Verifica la clave `cc_...` en Copilot; el proxy no valida credenciales. |
 | `400 invalid_request_error` | Modelo enviado al endpoint equivocado (por ejemplo Claude en `/chat/completions`) | Usa `/chat/completions` o `/responses` para modelos OpenAI/open y `/messages` para Claude. |
 | `404 not_found` del proxy | Ruta fuera de la lista blanca o Base URL duplicada (`/v1/v1`) | Usa `http://127.0.0.1:8787/v1` como Base URL. |
@@ -267,7 +269,7 @@ Copilot_Proxy_CMDC/
 - `main` es la rama estable del repositorio; los cambios se trabajan en ramas `feat/*` o `fix/*` y se integran en `main`.
 - El versionado sigue [SemVer](https://semver.org/lang/es/) y cada versión publicada lleva su tag `vX.Y.Z` y su GitHub Release.
 - Los cambios notables se documentan en [CHANGELOG.md](CHANGELOG.md).
-- Versión actual: **v2.0.1** ([release](https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.1)).
+- Versión actual: **v2.0.2** ([release](https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.2)).
 
 ## Licencia
 
