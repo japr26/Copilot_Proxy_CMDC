@@ -9,11 +9,21 @@
   },
   "files": [
     "commandcode-session-proxy.mjs",
+    "start-proxy.ps1",
     "src/",
     "deploy/",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/japr26/Copilot_Proxy_CMDC.git"
+  },
+  "homepage": "https://github.com/japr26/Copilot_Proxy_CMDC#readme",
+  "bugs": {
+    "url": "https://github.com/japr26/Copilot_Proxy_CMDC/issues"
+  },
   "scripts": {
     "start": "node commandcode-session-proxy.mjs",
     "test": "node --test"

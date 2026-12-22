@@ -33,6 +33,12 @@ npm start
 # o: node commandcode-session-proxy.mjs
 ```
 
+En Windows, para lanzarlo en una ventana que lo mantiene vivo mientras esté abierta:
+
+```powershell
+.\start-proxy.ps1
+```
+
 Salida esperada:
 
 ```text
@@ -138,9 +144,28 @@ Ejemplo: `PROXY_PORT=9000 PROXY_LOG_LEVEL=debug node commandcode-session-proxy.m
 - **Compresión:** las respuestas `gzip` del upstream se reenvían byte a byte con sus cabeceras originales.
 - **Conexiones:** agente HTTP con `keepAlive`; errores de conexión → `502 proxy_upstream_error`; timeout de cabeceras → `504 upstream_timeout`.
 
-## Arranque automático
+## Arranque y detención
 
-### Linux (systemd de usuario)
+### Windows: ventana en primer plano (`start-proxy.ps1`)
+
+```powershell
+.\start-proxy.ps1
+
+# Si la política de ejecución bloquea el script:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start-proxy.ps1
+
+# Parámetros opcionales:
+.\start-proxy.ps1 -Port 8787 -ListenHost 127.0.0.1 -LogLevel debug -NodePath "C:\Program Files\nodejs\node.exe"
+```
+
+`start-proxy.ps1` ejecuta Node en la **misma consola** que el script y se queda esperando en primer plano:
+
+- Mientras la ventana esté abierta, el proxy sigue escuchando en `http://127.0.0.1:8787/v1`.
+- Al **cerrar la ventana** (o pulsar `Ctrl+C`), Node se detiene con ella.
+- No registra tareas programadas, servicios ni procesos en segundo plano.
+- Los logs del proxy aparecen en esa misma ventana; para cerrarla sin detenerlo no uses `-NoExit` ni lances Node por separado.
+
+### Opcional: Linux (systemd de usuario)
 
 ```bash
 mkdir -p ~/.config/systemd/user
@@ -151,7 +176,7 @@ systemctl --user enable --now commandcode-session-proxy.service
 journalctl --user -u commandcode-session-proxy -f
 ```
 
-### macOS (launchd)
+### Opcional: macOS (launchd)
 
 ```bash
 cp deploy/com.commandcode.copilot-session-proxy.plist ~/Library/LaunchAgents/
@@ -162,28 +187,7 @@ launchctl kickstart -k gui/$(id -u)/com.commandcode.copilot-session-proxy
 launchctl bootout gui/$(id -u)/com.commandcode.copilot-session-proxy
 ```
 
-`systemd` no existe en macOS; usa `launchd`.
-
-### Windows (tarea programada al iniciar sesión)
-
-```powershell
-# Ver qué haría sin registrar nada:
-.\deploy\install-windows-task.ps1 -WhatIf
-
-# Registrar (usa node.exe de PATH y este script):
-.\deploy\install-windows-task.ps1
-
-# Si node no está en PATH o quieres otro puerto:
-.\deploy\install-windows-task.ps1 -NodePath "C:\Program Files\nodejs\node.exe" -Port 8787
-
-Start-ScheduledTask -TaskName CommandCodeSessionProxy
-Get-ScheduledTask -TaskName CommandCodeSessionProxy
-
-# Desinstalar:
-Unregister-ScheduledTask -TaskName CommandCodeSessionProxy -Confirm:$false
-```
-
-La tarea usa rutas absolutas y `WorkingDirectory`; si el puerto no es 8787 se lanza a través de `cmd.exe` para definir `PROXY_PORT`.
+`systemd` no existe en macOS; usa `launchd`. En Windows no se instala ninguna tarea ni servicio: usa `start-proxy.ps1` en una ventana abierta mientras necesites el proxy.
 
 ## Pruebas
 
@@ -218,6 +222,7 @@ Usa el runner nativo `node --test` (Node 18+), sin frameworks. Cubre:
 ```text
 Copilot_Proxy_CMDC/
 ├── commandcode-session-proxy.mjs   # ejecutable CLI
+├── start-proxy.ps1                 # lanzador Windows en primer plano (se detiene al cerrar la ventana)
 ├── src/
 │   ├── config.mjs                  # validación y valores de entorno
 │   ├── session-id.mjs              # selección y derivación de sesión
@@ -229,8 +234,8 @@ Copilot_Proxy_CMDC/
 │   └── cli.test.mjs
 ├── deploy/
 │   ├── commandcode-session-proxy.service
-│   ├── com.commandcode.copilot-session-proxy.plist
-│   └── install-windows-task.ps1
+│   └── com.commandcode.copilot-session-proxy.plist
+├── CHANGELOG.md
 ├── package.json
 ├── LICENSE
 └── README.md
@@ -248,8 +253,15 @@ Copilot_Proxy_CMDC/
 | No se miraban pistas de sesión del cuerpo | Se respetan `prompt_cache_key`, `session_id`, etc. (desactivable). |
 | Node no filtraba cabeceras hop-by-hop ni tenía timeout / agente keep-alive | Filtrado, timeouts, `502`/`504`, agente keep-alive y límite de 32 MiB. |
 | `750000 + 384000` excedía el contexto de 1.000.000 | Recomendación `616000 + 384000` y `Max Context Window Tokens: 1000000`. |
-| Sin health, sin logs de sesión, sin tests, `systemd` en macOS | `/__health`, logs con estrategia/prefijo, suite de tests, `launchd` y tarea de Windows con rutas absolutas. |
+| Sin health, sin logs de sesión, sin tests, `systemd` en macOS | `/__health`, logs con estrategia/prefijo, suite de tests, lanzador Windows en primer plano (`start-proxy.ps1`, se detiene al cerrar la ventana) y plantillas `systemd`/`launchd`. |
 | Variante Python con `GET /models` 501 y gzip corrupto | Se descarta Python; Node es la única implementación soportada. |
+
+## Versionado y releases
+
+- `main` es la rama estable del repositorio; los cambios se trabajan en ramas `feat/*` o `fix/*` y se integran en `main`.
+- El versionado sigue [SemVer](https://semver.org/lang/es/) y cada versión publicada lleva su tag `vX.Y.Z` y su GitHub Release.
+- Los cambios notables se documentan en [CHANGELOG.md](CHANGELOG.md).
+- Versión actual: **v2.0.0** ([release](https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.0)).
 
 ## Licencia
 
