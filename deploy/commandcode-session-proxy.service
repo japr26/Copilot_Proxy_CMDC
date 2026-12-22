@@ -1,0 +1,19 @@
+[Unit]
+Description=Command Code Session ID proxy for GitHub Copilot BYOK
+Documentation=https://github.com/japr26/Copilot_Proxy_CMDC
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Reemplaza la ruta de node por una ruta absoluta (systemd no carga el PATH de nvm/fnm):
+#   command -v node
+ExecStart=/usr/bin/node %h/Proyectos/JavaScripts/Copilot_Proxy_CMDC/commandcode-session-proxy.mjs
+Environment=PROXY_HOST=127.0.0.1
+Environment=PROXY_PORT=8787
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

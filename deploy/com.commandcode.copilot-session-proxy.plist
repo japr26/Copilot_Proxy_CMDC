@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.commandcode.copilot-session-proxy</string>
+    <key>ProgramArguments</key>
+    <array>
+        <!-- Reemplaza ambas rutas por rutas absolutas de tu Mac (which node y la carpeta del proyecto). -->
+        <string>/opt/homebrew/bin/node</string>
+        <string>/Users/REPLACE_ME/Proyectos/JavaScripts/Copilot_Proxy_CMDC/commandcode-session-proxy.mjs</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PROXY_HOST</key>
+        <string>127.0.0.1</string>
+        <key>PROXY_PORT</key>
+        <string>8787</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/tmp/commandcode-session-proxy.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/commandcode-session-proxy.err.log</string>
+</dict>
+</plist>

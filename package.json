@@ -1,0 +1,34 @@
+{
+  "name": "copilot-commandcode-session-proxy",
+  "version": "2.0.0",
+  "description": "Local loopback proxy that injects a stable CommandCode-Session-Id for GitHub Copilot BYOK requests",
+  "type": "module",
+  "main": "src/proxy.mjs",
+  "bin": {
+    "commandcode-session-proxy": "commandcode-session-proxy.mjs"
+  },
+  "files": [
+    "commandcode-session-proxy.mjs",
+    "src/",
+    "deploy/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node commandcode-session-proxy.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "github-copilot",
+    "byok",
+    "command-code",
+    "commandcode",
+    "session-id",
+    "proxy"
+  ],
+  "author": "Johan Perez (japr26)",
+  "license": "MIT"
+}
