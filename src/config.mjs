@@ -1,4 +1,4 @@
-export const PROXY_VERSION = '2.0.1';
+export const PROXY_VERSION = '2.0.2';
 export const SERVICE_NAME = 'commandcode-copilot-session-proxy';
 
 export const DEFAULT_HOST = '127.0.0.1';

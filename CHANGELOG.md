@@ -6,6 +6,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-22
+
+### Documentation
+
+- Nota para VS Code: en una prueba con Command Code, las herramientas MCP solo funcionaron con `"apiType": "completions"`; con `"apiType": "responses"`, VS Code depende de `tool_search` nativo, que Command Code no transporta y el filtro de compatibilidad no propaga. Se recomienda `completions` para MCP en VS Code.
+
 ## [2.0.1] - 2026-12-22
 
 ### Fixed
@@ -44,6 +50,7 @@ Primera release pública. Consolida el proxy local para inyectar `CommandCode-Se
 - `deploy/install-windows-task.ps1`: no se instala ninguna tarea programada en Windows; se usa `start-proxy.ps1` en una ventana abierta.
 - Variante Python del borrador v1 (tenía fallos en `GET /models`, cuerpos chunked y respuestas gzip); Node.js es la única implementación soportada.
 
-[Unreleased]: https://github.com/japr26/Copilot_Proxy_CMDC/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/japr26/Copilot_Proxy_CMDC/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.2
 [2.0.1]: https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.1
 [2.0.0]: https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.0

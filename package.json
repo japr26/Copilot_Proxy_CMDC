@@ -1,6 +1,6 @@
 {
   "name": "copilot-commandcode-session-proxy",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Local loopback proxy that injects a stable CommandCode-Session-Id for GitHub Copilot BYOK requests",
   "type": "module",
   "main": "src/proxy.mjs",
