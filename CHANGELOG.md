@@ -6,6 +6,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-22
+
+### Fixed
+
+- Compatibilidad de `/responses` con VS Code: VS Code añade en `input` los ítems nativos `tool_search_call` y `tool_search_output`; Command Code los rechazaba con `400 invalid_request_error` (`param: input`) a partir de la segunda ronda de herramientas. El proxy ahora los elimina antes de reenviar, conserva el resto del payload y recalcula `Content-Length`; se registra `sanitized=...` en el log.
+- Nueva variable `PROXY_RESPONSES_COMPAT` (por defecto `1`) para desactivar el filtro y forzar passthrough byte a byte.
+- Tests unitarios del filtro y de integración (cuerpo saneado, Content-Length, passthrough sin cambios y modo desactivado).
+
 ## [2.0.0] - 2026-12-22
 
 Primera release pública. Consolida el proxy local para inyectar `CommandCode-Session-Id` en peticiones BYOK de GitHub Copilot hacia Command Code Provider API.
@@ -36,5 +44,6 @@ Primera release pública. Consolida el proxy local para inyectar `CommandCode-Se
 - `deploy/install-windows-task.ps1`: no se instala ninguna tarea programada en Windows; se usa `start-proxy.ps1` en una ventana abierta.
 - Variante Python del borrador v1 (tenía fallos en `GET /models`, cuerpos chunked y respuestas gzip); Node.js es la única implementación soportada.
 
-[Unreleased]: https://github.com/japr26/Copilot_Proxy_CMDC/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/japr26/Copilot_Proxy_CMDC/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.1
 [2.0.0]: https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.0

@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { SERVICE_NAME } from './config.mjs';
+import { sanitizeResponsesPayload } from './compat.mjs';
 import { SESSION_HEADER, resolveSession } from './session-id.mjs';
 
 export const ALLOWED_ENDPOINTS = new Set(['/chat/completions', '/responses', '/messages', '/models', '/systemone']);
@@ -129,17 +130,19 @@ export function createProxyServer(config) {
   const upstreamTimeoutMs = config.upstreamTimeoutMs;
   const sessionSalt = config.sessionSalt || '';
   const useBodyHints = config.useBodyHints !== false;
+  const responsesCompat = config.responsesCompat !== false;
   const basePath = config.basePath;
 
   async function handle(req, res) {
     const started = Date.now();
     let logLabel = 'n/a';
+    let compatNote = '';
     let logged = false;
     const logOnce = () => {
       if (logged) return;
       logged = true;
       log.info(
-        `${req.method} ${req.url} -> ${res.statusCode} ${Date.now() - started}ms session=${logLabel}${res.writableFinished ? '' : ' aborted'}`,
+        `${req.method} ${req.url} -> ${res.statusCode} ${Date.now() - started}ms session=${logLabel}${compatNote}${res.writableFinished ? '' : ' aborted'}`,
       );
     };
     res.on('finish', logOnce);
@@ -213,6 +216,15 @@ export function createProxyServer(config) {
         parsedBody = JSON.parse(body.toString('utf8'));
       } catch {
         parsedBody = null;
+      }
+    }
+
+    if (isInference && endpoint === '/responses' && parsedBody && responsesCompat) {
+      const sanitized = sanitizeResponsesPayload(parsedBody);
+      if (sanitized) {
+        body = Buffer.from(JSON.stringify(sanitized.body));
+        parsedBody = sanitized.body;
+        compatNote = ` sanitized=${sanitized.removed.join('+')}`;
       }
     }
 

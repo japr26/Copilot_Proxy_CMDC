@@ -19,6 +19,7 @@ test('loadConfig returns safe loopback defaults', () => {
   assert.equal(config.maxBodyBytes, DEFAULT_MAX_BODY_BYTES);
   assert.equal(config.logLevel, 'info');
   assert.equal(config.useBodyHints, true);
+  assert.equal(config.responsesCompat, true);
   assert.equal(config.targetProtocol, 'https:');
 });
 
@@ -33,6 +34,7 @@ test('loadConfig parses environment overrides and normalizes base path', () => {
     PROXY_LOG_LEVEL: 'SILENT',
     PROXY_SESSION_SALT: 'pepper',
     PROXY_USE_BODY_HINTS: 'off',
+    PROXY_RESPONSES_COMPAT: '0',
   });
   assert.equal(config.port, 0);
   assert.equal(config.targetOrigin, 'http://127.0.0.1:9999');
@@ -42,6 +44,7 @@ test('loadConfig parses environment overrides and normalizes base path', () => {
   assert.equal(config.logLevel, 'silent');
   assert.equal(config.sessionSalt, 'pepper');
   assert.equal(config.useBodyHints, false);
+  assert.equal(config.responsesCompat, false);
   assert.equal(normalizeBasePath('/'), '/');
 });
 
@@ -57,5 +60,6 @@ test('loadConfig rejects insecure non-loopback targets and malformed configurati
   assert.throws(() => loadConfig({ PROXY_MAX_BODY_BYTES: '0' }), /PROXY_MAX_BODY_BYTES/);
   assert.throws(() => loadConfig({ PROXY_LOG_LEVEL: 'verbose' }), /PROXY_LOG_LEVEL/);
   assert.throws(() => loadConfig({ PROXY_USE_BODY_HINTS: 'maybe' }), /PROXY_USE_BODY_HINTS/);
+  assert.throws(() => loadConfig({ PROXY_RESPONSES_COMPAT: 'maybe' }), /PROXY_RESPONSES_COMPAT/);
   assert.throws(() => normalizeBasePath('/a/../b'), /clean absolute path/);
 });
