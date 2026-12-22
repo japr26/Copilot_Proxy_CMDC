@@ -1,4 +1,4 @@
-export const PROXY_VERSION = '2.0.0';
+export const PROXY_VERSION = '2.0.1';
 export const SERVICE_NAME = 'commandcode-copilot-session-proxy';
 
 export const DEFAULT_HOST = '127.0.0.1';
@@ -95,6 +95,7 @@ export function loadConfig(env = process.env) {
     upstreamTimeoutMs,
     sessionSalt: env.PROXY_SESSION_SALT || '',
     useBodyHints: parseBoolean(env.PROXY_USE_BODY_HINTS, true, 'PROXY_USE_BODY_HINTS'),
+    responsesCompat: parseBoolean(env.PROXY_RESPONSES_COMPAT, true, 'PROXY_RESPONSES_COMPAT'),
     logLevel,
     version: PROXY_VERSION,
   };

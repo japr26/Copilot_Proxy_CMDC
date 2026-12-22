@@ -6,6 +6,7 @@ Proxy HTTP local (loopback) que inyecta automáticamente la cabecera `CommandCod
 - No modifica el cuerpo de la petición ni guarda prompts en disco.
 - Streaming SSE en tiempo real, con cancelación real del upstream si el cliente corta la generación.
 - Compatible con `/chat/completions`, `/responses` y `/messages`.
+- Incluye un filtro de compatibilidad para VS Code: elimina los ítems nativos `tool_search_call` / `tool_search_output` que Command Code rechaza en `/responses` (desactivable con `PROXY_RESPONSES_COMPAT=0`).
 - Respeta cabeceras nativas de sesión si algún día Copilot las envía.
 
 > Proyecto no oficial. No está afiliado a GitHub ni a Command Code. Licencia MIT.
@@ -131,6 +132,7 @@ Cualquier otra ruta devuelve `404 not_found`; un método incorrecto devuelve `40
 | `PROXY_UPSTREAM_TIMEOUT_MS` | `180000` | Espera máxima para recibir las cabeceras de respuesta del upstream (`504 upstream_timeout`). Una vez empieza el streaming no hay timeout de inactividad. |
 | `PROXY_SESSION_SALT` | vacío | Si lo defines, los IDs derivados usan `HMAC-SHA256` con esa clave. Cámbialo solo si aceptas que las conversaciones nuevas cambien de ID. |
 | `PROXY_USE_BODY_HINTS` | `1` | `0` desactiva el uso de `prompt_cache_key` / `session_id` del cuerpo como ID inyectado. |
+| `PROXY_RESPONSES_COMPAT` | `1` | `1` elimina de `input` en `/responses` los ítems `tool_search_call` y `tool_search_output` que VS Code agrega y Command Code rechaza. `0` desactiva el filtro y reenvía el cuerpo byte a byte. |
 | `PROXY_LOG_LEVEL` | `info` | `silent`, `error`, `info` o `debug`. Los logs van a `stderr` e incluyen método, ruta, estado, duración, estrategia de sesión y un prefijo del ID. Nunca incluyen API keys ni cuerpos. |
 
 Ejemplo: `PROXY_PORT=9000 PROXY_LOG_LEVEL=debug node commandcode-session-proxy.mjs`.
@@ -143,6 +145,7 @@ Ejemplo: `PROXY_PORT=9000 PROXY_LOG_LEVEL=debug node commandcode-session-proxy.m
 - **Streaming:** el pipe se hace chunk a chunk; no se almacena la respuesta en búfer.
 - **Compresión:** las respuestas `gzip` del upstream se reenvían byte a byte con sus cabeceras originales.
 - **Conexiones:** agente HTTP con `keepAlive`; errores de conexión → `502 proxy_upstream_error`; timeout de cabeceras → `504 upstream_timeout`.
+- **Compatibilidad `/responses` con VS Code:** cuando VS Code usa BYOK con `"apiType": "responses"` (por ejemplo el agente de Copilot en VS Code), a partir del segundo turno incluye en `input` ítems nativos `tool_search_call` y `tool_search_output`. Command Code los rechaza con `400 invalid_request_error` (`param: input`). El proxy los elimina solo en esas dos variantes, conserva el resto de ítems y propiedades intactos, reserializa el JSON y recalcula `Content-Length`. Si no hay nada que filtrar, el cuerpo se reenvía byte a byte. Se registra `sanitized=tool_search_call+tool_search_output` en el log. El filtro no altera `/chat/completions` ni `/messages` y se puede desactivar con `PROXY_RESPONSES_COMPAT=0`. Nota: esas búsquedas nativas de herramientas no llegan al modelo; si necesitas que el modelo vea las herramientas descubiertas por `tool_search`, usa temporalmente Chat Completions o espera a que Command Code soporte esos ítems.
 
 ## Arranque y detención
 
@@ -209,6 +212,7 @@ Usa el runner nativo `node --test` (Node 18+), sin frameworks. Cubre:
 | Síntoma | Causa probable | Acción |
 | --- | --- | --- |
 | `400 session_id_required` | La petición no pasa por el proxy, o el cliente envía un `CommandCode-Session-Id` literal como `${sessionId}` | Revisa que la Base URL sea `http://127.0.0.1:8787/v1`; deja Custom headers vacío; mira la línea de log `session=...` del proxy. |
+| `400 invalid_request_error` con `param: input` en `/responses` desde VS Code | VS Code reenvía ítems nativos `tool_search_call` / `tool_search_output` que Command Code no acepta; normalmente ocurre tras la primera ronda de herramientas | Actualiza a v2.0.1+ (filtro `PROXY_RESPONSES_COMPAT=1` activo por defecto) y confirma en el log `sanitized=tool_search_call+tool_search_output`. Como alternativa, usa `"apiType": "completions"` en VS Code. |
 | `401 Unauthorized` | API key incorrecta o ausente | Verifica la clave `cc_...` en Copilot; el proxy no valida credenciales. |
 | `400 invalid_request_error` | Modelo enviado al endpoint equivocado (por ejemplo Claude en `/chat/completions`) | Usa `/chat/completions` o `/responses` para modelos OpenAI/open y `/messages` para Claude. |
 | `404 not_found` del proxy | Ruta fuera de la lista blanca o Base URL duplicada (`/v1/v1`) | Usa `http://127.0.0.1:8787/v1` como Base URL. |
@@ -225,10 +229,12 @@ Copilot_Proxy_CMDC/
 ├── start-proxy.ps1                 # lanzador Windows en primer plano (se detiene al cerrar la ventana)
 ├── src/
 │   ├── config.mjs                  # validación y valores de entorno
+│   ├── compat.mjs                  # filtro de ítems no soportados en /responses
 │   ├── session-id.mjs              # selección y derivación de sesión
 │   └── proxy.mjs                   # servidor HTTP, streaming y errores
 ├── test/
 │   ├── session-id.test.mjs
+│   ├── compat.test.mjs
 │   ├── config.test.mjs
 │   ├── proxy.test.mjs              # integración contra upstream simulado
 │   └── cli.test.mjs
@@ -261,7 +267,7 @@ Copilot_Proxy_CMDC/
 - `main` es la rama estable del repositorio; los cambios se trabajan en ramas `feat/*` o `fix/*` y se integran en `main`.
 - El versionado sigue [SemVer](https://semver.org/lang/es/) y cada versión publicada lleva su tag `vX.Y.Z` y su GitHub Release.
 - Los cambios notables se documentan en [CHANGELOG.md](CHANGELOG.md).
-- Versión actual: **v2.0.0** ([release](https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.0)).
+- Versión actual: **v2.0.1** ([release](https://github.com/japr26/Copilot_Proxy_CMDC/releases/tag/v2.0.1)).
 
 ## Licencia
 

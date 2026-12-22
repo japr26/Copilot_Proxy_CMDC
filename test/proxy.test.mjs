@@ -2,6 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { once } from 'node:events';
 import { loadConfig } from '../src/config.mjs';
 import { createProxyServer } from '../src/proxy.mjs';
@@ -619,4 +620,111 @@ test('maps an upstream headers timeout to a 504 JSON error', async () => {
   assert.equal(JSON.parse(response.text).error, 'upstream_timeout');
   assert.ok(elapsed >= 500 && elapsed < 1300, `elapsed ${elapsed}ms`);
   assert.equal(captured.length, 1);
+});
+
+test('drops VS Code tool_search_call and tool_search_output items from /responses input and recalculates Content-Length', async () => {
+  resetMock();
+  const input = [
+    { type: 'message', role: 'system', content: [{ type: 'input_text', text: 'system prompt' }] },
+    { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'puedes ver la conexion?' }] },
+    { type: 'function_call', name: 'view', arguments: '{"path":"file.txt"}', call_id: 'call_view_1' },
+    { type: 'tool_search_call', execution: 'client', call_id: 'call_search_1', status: 'completed', arguments: { query: 'mssql' } },
+    { type: 'function_call_output', call_id: 'call_view_1', output: 'contenido del archivo' },
+    { type: 'tool_search_output', execution: 'client', call_id: 'call_search_1', status: 'completed', tools: [] },
+  ];
+  const payload = {
+    model: 'deepseek/deepseek-v4.1-flash',
+    stream: true,
+    include: ['reasoning.encrypted_content'],
+    reasoning: { effort: 'high' },
+    max_output_tokens: 128000,
+    tools: [{ type: 'function', name: 'view', parameters: { type: 'object', properties: {} } }],
+    input,
+  };
+  const raw = JSON.stringify(payload);
+  const response = await proxyRequest('/v1/responses', {
+    headers: { 'content-type': 'application/json' },
+    body: raw,
+  });
+  assert.equal(response.status, 200);
+  const record = lastCaptured();
+  assert.equal(record.url, '/provider/v1/responses');
+  assert.equal(record.headers['content-length'], String(record.body.length));
+  assert.equal(record.body.length, Buffer.byteLength(record.body));
+  assert.ok(record.body.length < Buffer.byteLength(raw), 'sanitized body should be smaller than the original');
+  assert.notEqual(record.headers['content-length'], String(Buffer.byteLength(raw)));
+
+  const forwarded = JSON.parse(record.body.toString('utf8'));
+  assert.deepEqual(
+    forwarded.input.map((item) => item.type),
+    ['message', 'message', 'function_call', 'function_call_output'],
+  );
+  assert.equal(forwarded.input.some((item) => item.type.startsWith('tool_search')), false);
+  assert.deepEqual(forwarded.input[0], input[0]);
+  assert.deepEqual(forwarded.input[1], input[1]);
+  assert.deepEqual(forwarded.input[2], input[2]);
+  assert.deepEqual(forwarded.input[3], input[4]);
+  assert.equal(forwarded.model, 'deepseek/deepseek-v4.1-flash');
+  assert.equal(forwarded.stream, true);
+  assert.deepEqual(forwarded.reasoning, { effort: 'high' });
+  assert.deepEqual(forwarded.include, ['reasoning.encrypted_content']);
+  assert.equal(forwarded.max_output_tokens, 128000);
+  assert.deepEqual(forwarded.tools, payload.tools);
+
+  assert.match(record.headers['commandcode-session-id'], DERIVED_PATTERN);
+  const expected = `copilot-${crypto.createHash('sha256').update('commandcode-copilot-session-proxy:v2|responses|usr:puedes ver la conexion?').digest('hex').slice(0, 32)}`;
+  assert.equal(record.headers['commandcode-session-id'], expected);
+});
+
+test('forwards /responses body byte-for-byte when no unsupported input item is present', async () => {
+  resetMock();
+  const raw = JSON.stringify({
+    model: 'm',
+    stream: true,
+    input: [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hola' }] },
+      { type: 'function_call', name: 'view', call_id: 'c1', arguments: '{}' },
+      { type: 'function_call_output', call_id: 'c1', output: 'ok' },
+    ],
+  });
+  const response = await proxyRequest('/v1/responses', {
+    headers: { 'content-type': 'application/json' },
+    body: raw,
+  });
+  assert.equal(response.status, 200);
+  const record = lastCaptured();
+  assert.equal(record.body.toString('utf8'), raw);
+  assert.equal(record.headers['content-length'], String(Buffer.byteLength(raw)));
+});
+
+test('PROXY_RESPONSES_COMPAT=0 disables sanitization and preserves the original /responses body', async () => {
+  resetMock();
+  const compatOffConfig = { ...baseConfig, responsesCompat: false };
+  const compatOffServer = createProxyServer(compatOffConfig);
+  compatOffServer.listen(0, '127.0.0.1');
+  await once(compatOffServer, 'listening');
+  const compatOffPort = compatOffServer.address().port;
+  try {
+    const raw = JSON.stringify({
+      model: 'm',
+      input: [
+        { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hola' }] },
+        { type: 'tool_search_call', call_id: 'c1', arguments: {} },
+        { type: 'tool_search_output', call_id: 'c1', tools: [] },
+      ],
+    });
+    const response = await proxyRequest('/v1/responses', {
+      port: compatOffPort,
+      headers: { 'content-type': 'application/json' },
+      body: raw,
+    });
+    assert.equal(response.status, 200);
+    const record = lastCaptured();
+    assert.equal(record.body.toString('utf8'), raw);
+    assert.equal(record.headers['content-length'], String(Buffer.byteLength(raw)));
+    assert.equal(JSON.parse(record.body.toString('utf8')).input.length, 3);
+  } finally {
+    compatOffServer.closeAllConnections?.();
+    await new Promise((resolve) => compatOffServer.close(resolve));
+  }
 });
